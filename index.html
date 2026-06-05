@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Analisis Sentimen Publik</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background: #f4f6f9; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .sidebar {
+            width: 250px; min-height: 100vh; background: #1f2d3d; position: fixed;
+            top: 0; left: 0; color: #c2c7d0;
+        }
+        .sidebar .brand {
+            padding: 18px 20px; font-size: 17px; font-weight: 600; color: #fff;
+            border-bottom: 1px solid #2c3b4e; display: flex; align-items: center; gap: 10px;
+        }
+        .sidebar .nav-link {
+            color: #c2c7d0; padding: 11px 20px; border-radius: 0; font-size: 14.5px;
+            display: flex; align-items: center; gap: 11px; cursor: pointer;
+        }
+        .sidebar .nav-link:hover { background: #26384b; color: #fff; }
+        .sidebar .nav-link.active { background: #2563eb; color: #fff; }
+        .sidebar .nav-link i { width: 18px; text-align: center; }
+        .content { margin-left: 250px; padding: 22px 28px; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+        .topbar h4 { margin: 0; font-weight: 600; color: #2b3445; }
+        .card { border: none; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+        .stat-card .label { font-size: 13px; color: #7b8493; text-transform: uppercase; letter-spacing: .3px; }
+        .stat-card .value { font-size: 28px; font-weight: 700; color: #2b3445; }
+        .stat-icon { font-size: 30px; opacity: .25; }
+        table td, table th { vertical-align: middle; }
+        .badge-neg { background: #e74c3c; }
+        .badge-pos { background: #27ae60; }
+        .badge-net { background: #95a5a6; }
+        .page { display: none; }
+        .page.active { display: block; }
+        @media (max-width: 768px) {
+            .sidebar { position: static; width: 100%; min-height: auto; }
+            .content { margin-left: 0; padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="sidebar">
+        <div class="brand"><i class="bi bi-graph-up-arrow"></i> Sentimen Publik</div>
+        <ul class="nav flex-column mt-2">
+            <li class="nav-item"><a class="nav-link active" data-nav="dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" data-nav="scrape"><i class="bi bi-cloud-download"></i> Tarik Data</a></li>
+            <li class="nav-item"><a class="nav-link" data-nav="comments"><i class="bi bi-chat-left-text"></i> Komentar</a></li>
+            <li class="nav-item"><a class="nav-link" data-nav="reco"><i class="bi bi-lightbulb"></i> Rekomendasi AI</a></li>
+            <li class="nav-item"><a class="nav-link" data-nav="settings"><i class="bi bi-gear"></i> Pengaturan</a></li>
+        </ul>
+    </nav>
+
+    <main class="content">
+        <div class="topbar">
+            <h4 id="pageTitle">Dashboard</h4>
+            <div class="text-muted small" id="todayDate"></div>
+        </div>
+        <div id="alertBox"></div>
+
+        <!-- ================= DASHBOARD ================= -->
+        <section id="page-dashboard" class="page active">
+            <div class="row g-3 mb-1">
+                <div class="col-md-3 col-sm-6"><div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="label">Total Komentar</div><div class="value" id="statTotal">0</div><div class="small text-muted">sudah dianalisis</div></div>
+                    <i class="bi bi-chat-square-text stat-icon text-primary"></i></div></div></div>
+                <div class="col-md-3 col-sm-6"><div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="label">Sentimen Positif</div><div class="value text-success" id="statPosPct">0%</div><div class="small text-muted"><span id="statPos">0</span> komentar</div></div>
+                    <i class="bi bi-emoji-smile stat-icon text-success"></i></div></div></div>
+                <div class="col-md-3 col-sm-6"><div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="label">Sentimen Negatif</div><div class="value text-danger" id="statNegPct">0%</div><div class="small text-muted"><span id="statNeg">0</span> komentar</div></div>
+                    <i class="bi bi-emoji-frown stat-icon text-danger"></i></div></div></div>
+                <div class="col-md-3 col-sm-6"><div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="label">Kritik Mendesak</div><div class="value text-warning" id="statUrgent">0</div><div class="small text-muted">perlu respon segera</div></div>
+                    <i class="bi bi-exclamation-triangle stat-icon text-warning"></i></div></div></div>
+            </div>
+            <div class="row g-3 mt-1">
+                <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+                    <h6 class="fw-bold mb-3">Proporsi Sentimen</h6>
+                    <canvas id="pieSentimen" height="240"></canvas>
+                </div></div></div>
+                <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+                    <h6 class="fw-bold mb-3">Kategori Komentar</h6>
+                    <canvas id="barKategori" height="240"></canvas>
+                </div></div></div>
+            </div>
+            <div class="row g-3 mt-1"><div class="col-12"><div class="card"><div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold mb-0">Komentar Terbaru</h6>
+                    <a class="btn btn-sm btn-outline-primary" data-nav="comments">Lihat Semua</a>
+                </div>
+                <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr><th>Username</th><th>Komentar</th><th>Sentimen</th><th>Kategori</th></tr></thead>
+                    <tbody id="recentBody"></tbody>
+                </table></div>
+            </div></div></div></div>
+        </section>
+
+        <!-- ================= TARIK DATA ================= -->
+        <section id="page-scrape" class="page">
+            <div class="row g-3">
+                <div class="col-lg-5"><div class="card"><div class="card-body">
+                    <h6 class="fw-bold mb-1">Tarik Komentar Baru</h6>
+                    <p class="text-muted small mb-3">Tempel link postingan Instagram, TikTok, atau YouTube. Sistem tarik komentar lewat Apify lalu analisa sentimen otomatis dengan Gemini.</p>
+                    <form id="scrapeForm">
+                        <div class="mb-3">
+                            <label class="form-label">URL Postingan</label>
+                            <input type="url" id="sourceUrl" class="form-control" placeholder="https://www.instagram.com/p/..." required>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="scrapeBtn"><i class="bi bi-cloud-download me-1"></i> Mulai Tarik Data</button>
+                    </form>
+                    <div class="alert alert-light border mt-3 mb-0 small text-muted"><i class="bi bi-info-circle me-1"></i> Butuh API key Apify + Gemini di menu <b>Pengaturan</b>. Proses scraping ~1-2 menit, jangan tutup halaman.</div>
+                </div></div></div>
+                <div class="col-lg-7"><div class="card"><div class="card-body">
+                    <h6 class="fw-bold mb-3">Riwayat Penarikan</h6>
+                    <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light"><tr><th>Platform</th><th>Sumber</th><th>Status</th><th class="text-end">Komentar</th><th>Waktu</th></tr></thead>
+                        <tbody id="jobsBody"></tbody>
+                    </table></div>
+                </div></div></div>
+            </div>
+
+            <div class="row justify-content-center mt-1" id="prosesWrap" style="display:none;">
+                <div class="col-lg-8"><div class="card"><div class="card-body text-center py-5">
+                    <div class="mb-3"><span class="text-capitalize badge bg-secondary" id="prosesPlatform">-</span></div>
+                    <div id="spinner" class="mb-3"><div class="spinner-border text-primary" style="width:3rem;height:3rem;" role="status"></div></div>
+                    <div id="ikonSelesai" class="mb-3 d-none"><i class="bi bi-check-circle-fill text-success" style="font-size:3rem;"></i></div>
+                    <div id="ikonGagal" class="mb-3 d-none"><i class="bi bi-x-circle-fill text-danger" style="font-size:3rem;"></i></div>
+                    <h5 id="judulStatus" class="fw-bold">Menarik data dari Apify...</h5>
+                    <p id="ketStatus" class="text-muted">Proses ini biasanya 1-2 menit. Mohon tunggu.</p>
+                    <div class="progress mt-4" style="height:6px;"><div id="bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width:25%;"></div></div>
+                    <ul class="list-unstyled text-start mt-4 mx-auto" style="max-width:320px;">
+                        <li class="mb-2" id="langkah1"><i class="bi bi-arrow-repeat text-primary me-2"></i> Permintaan dikirim ke Apify</li>
+                        <li class="mb-2 text-muted" id="langkah2"><i class="bi bi-circle me-2"></i> Mengambil komentar dari postingan</li>
+                        <li class="mb-2 text-muted" id="langkah3"><i class="bi bi-circle me-2"></i> Analisa sentimen dengan AI</li>
+                        <li class="mb-2 text-muted" id="langkah4"><i class="bi bi-circle me-2"></i> Selesai</li>
+                    </ul>
+                    <div id="aksiSelesai" class="d-none mt-3">
+                        <button class="btn btn-success" data-nav="comments"><i class="bi bi-table me-1"></i> Lihat Hasil Komentar</button>
+                        <button class="btn btn-outline-secondary" data-nav="dashboard">Ke Dashboard</button>
+                    </div>
+                </div></div></div>
+            </div>
+        </section>
+
+        <!-- ================= KOMENTAR ================= -->
+        <section id="page-comments" class="page">
+            <div class="card mb-3"><div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label small mb-1">Cari</label>
+                        <input type="text" id="searchInput" class="form-control form-control-sm" placeholder="username / isi komentar"></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">Sentimen</label>
+                        <select id="filterSentiment" class="form-select form-select-sm"><option value="">Semua</option><option value="positif">Positif</option><option value="negatif">Negatif</option><option value="netral">Netral</option></select></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">Kategori</label>
+                        <select id="filterCategory" class="form-select form-select-sm"><option value="">Semua</option><option value="kritik">Kritik</option><option value="pujian">Pujian</option><option value="pertanyaan">Pertanyaan</option><option value="saran">Saran</option><option value="lainnya">Lainnya</option></select></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">Status</label>
+                        <select id="filterStatus" class="form-select form-select-sm"><option value="">Semua</option><option value="belum">Belum selesai</option><option value="selesai">Selesai</option></select></div>
+                    <div class="col-md-3"><button class="btn btn-sm btn-outline-secondary" id="resetFilter">Reset</button></div>
+                </div>
+            </div></div>
+            <div class="card"><div class="card-body">
+                <div class="table-responsive"><table class="table table-hover align-middle">
+                    <thead class="table-light"><tr><th>Username</th><th>Komentar</th><th>Sentimen</th><th>Kategori</th><th>Status</th><th class="text-end">Aksi</th></tr></thead>
+                    <tbody id="commentsBody"></tbody>
+                </table></div>
+                <div class="small text-muted mt-2" id="commentsCount"></div>
+            </div></div>
+        </section>
+
+        <!-- ================= REKOMENDASI ================= -->
+        <section id="page-reco" class="page">
+            <div class="row g-3">
+                <div class="col-lg-8"><div class="card"><div class="card-body">
+                    <h6 class="fw-bold mb-1">Laporan Rekomendasi Otomatis</h6>
+                    <p class="text-muted small mb-3">Ringkasan dan saran tindakan disusun otomatis oleh Gemini AI berdasarkan komentar negatif/kritik.</p>
+                    <div id="recoLatest"></div>
+                </div></div></div>
+                <div class="col-lg-4">
+                    <div class="card mb-3"><div class="card-body">
+                        <h6 class="fw-bold mb-2">Buat Laporan Baru</h6>
+                        <p class="small text-muted">Saat ini terdapat <strong id="recoNegCount">0</strong> komentar negatif/kritik sebagai bahan analisa.</p>
+                        <button class="btn btn-primary w-100" id="recoBtn"><i class="bi bi-stars me-1"></i> Buat Rekomendasi</button>
+                        <p class="small text-muted mt-2 mb-0">Membuat laporan butuh beberapa detik.</p>
+                    </div></div>
+                    <div class="card" id="recoHistoryCard" style="display:none;"><div class="card-body">
+                        <h6 class="fw-bold mb-3">Riwayat Laporan</h6>
+                        <ul class="list-group list-group-flush" id="recoHistory"></ul>
+                    </div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PENGATURAN ================= -->
+        <section id="page-settings" class="page">
+            <div class="row g-3">
+                <div class="col-lg-7"><div class="card"><div class="card-body">
+                    <h6 class="fw-bold mb-3">Kunci API</h6>
+                    <form id="settingsForm">
+                        <div class="mb-3"><label class="form-label">Apify Token</label>
+                            <input type="text" id="setApify" class="form-control" placeholder="apify_api_...">
+                            <div class="form-text">Dapat dari apify.com &rarr; Settings &rarr; Integrations.</div></div>
+                        <div class="mb-3"><label class="form-label">Gemini API Key</label>
+                            <input type="text" id="setGemini" class="form-control" placeholder="AIza...">
+                            <div class="form-text">Dapat dari aistudio.google.com &rarr; Get API key.</div></div>
+                        <div class="row g-2">
+                            <div class="col-md-7 mb-3"><label class="form-label">Model Gemini</label>
+                                <input type="text" id="setModel" class="form-control" placeholder="gemini-2.5-flash"></div>
+                            <div class="col-md-5 mb-3"><label class="form-label">Maks Komentar</label>
+                                <input type="number" id="setMax" class="form-control" min="1" max="1000"></div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i> Simpan</button>
+                    </form>
+                </div></div></div>
+                <div class="col-lg-5">
+                    <div class="card mb-3"><div class="card-body">
+                        <h6 class="fw-bold mb-2">Data Lokal</h6>
+                        <p class="small text-muted">Semua komentar, riwayat tarik data, dan laporan tersimpan di browser (localStorage). Tidak butuh server/MySQL.</p>
+                        <button class="btn btn-outline-secondary btn-sm" id="exportBtn"><i class="bi bi-download me-1"></i> Ekspor JSON</button>
+                        <button class="btn btn-outline-danger btn-sm" id="resetDataBtn"><i class="bi bi-trash me-1"></i> Reset ke Data Awal</button>
+                    </div></div>
+                    <div class="alert alert-warning small mb-0"><i class="bi bi-shield-exclamation me-1"></i> Kunci API disimpan di browser kamu. Jangan pakai di komputer publik / bersama.</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal balas -->
+    <div class="modal fade" id="modalBalas" tabindex="-1"><div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h6 class="modal-title">Balas Komentar <span id="balasUser" class="text-primary"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><textarea id="balasText" class="form-control" rows="4" placeholder="Tulis balasan..."></textarea></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-primary" id="kirimBalas">Kirim Balasan</button></div>
+        </div>
+    </div></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+    'use strict';
+
+    // ===================== SEED DATA (dari database/dashboard_sentimen.sql) =====================
+    const SEED_COMMENTS = [
+        ['instagram','budihartono22','Harga sembako naik terus tiap minggu, gaji segini mana cukup buat kebutuhan keluarga',316,'negatif','kritik',0,'2026-05-27'],
+        ['instagram','warga_jakarta','Tolong segera turunkan harga beras dan minyak goreng, banyak warga sudah kesulitan makan!',278,'negatif','kritik',1,'2026-05-28'],
+        ['instagram','rina.melati','Alhamdulillah harga beras di daerah saya mulai stabil lagi dibanding bulan lalu',45,'positif','pujian',0,'2026-06-02'],
+        ['tiktok','dimasaja','BBM naik lagi, semua ikut naik, ujung-ujungnya rakyat kecil yang kena imbasnya',146,'negatif','kritik',0,'2026-05-31'],
+        ['instagram','umkm_berkah','Program kredit murah buat UMKM ini ngebantu banget, usaha warung saya jadi bisa nambah stok',154,'positif','pujian',0,'2026-05-25'],
+        ['youtube','andi_pratama','Kapan ya harga minyak goreng balik normal kayak dulu?',206,'netral','pertanyaan',0,'2026-05-26'],
+        ['tiktok','saridewi__','Janji lapangan kerja katanya banyak, nyatanya cari kerja sekarang susah banget',203,'negatif','kritik',0,'2026-05-24'],
+        ['instagram','pakdeyono','Buruh pabrik di tempat saya kena PHK massal, pemerintah tolong turun tangan secepatnya!',296,'negatif','kritik',1,'2026-05-27'],
+        ['youtube','nuralfiah','Mending subsidi dialihkan ke pelatihan kerja biar masyarakat lebih produktif',146,'netral','saran',0,'2026-06-02'],
+        ['youtube','ekonomrakyat','Inflasi masih terkendali dibanding negara tetangga, ini patut diapresiasi',96,'positif','pujian',0,'2026-06-03'],
+        ['tiktok','joko.s','Pajak nambah terus tapi pelayanan publik gitu-gitu aja, kemana larinya?',122,'negatif','kritik',0,'2026-05-21'],
+        ['instagram','mega_wati','Program kartu prakerja masih ada nggak sih tahun ini? mau daftar',66,'netral','pertanyaan',0,'2026-05-30'],
+        ['youtube','hendra_kurnia','Pembangunan infrastruktur jalan bikin distribusi barang lebih cepat, mantap',294,'positif','pujian',0,'2026-05-27'],
+        ['tiktok','ibu_rumah_tangga','Daya beli turun drastis, pedagang kecil di pasar pada gulung tikar',110,'negatif','kritik',0,'2026-05-25'],
+        ['youtube','fajarnugraha','Rupiah melemah terus, harga barang impor ikut mahal, kasihan pengusaha kecil',176,'negatif','kritik',0,'2026-05-23'],
+        ['instagram','lestari.w','Bansos di kampung saya nggak tepat sasaran, yang mampu malah dapat',15,'negatif','kritik',0,'2026-05-31'],
+        ['youtube','agus_setiawan','Pemerintah harusnya kontrol harga di tingkat distributor, bukan cuma imbauan',12,'netral','saran',0,'2026-05-22'],
+        ['tiktok','putri_ayu','Digitalisasi UMKM ngebantu jualan saya online jadi laku ke luar kota',24,'positif','pujian',0,'2026-05-31'],
+        ['youtube','rahmat_h','Utang negara makin gede, nanti yang nanggung anak cucu kita',292,'negatif','kritik',0,'2026-05-31'],
+        ['instagram','vina_oktaviani','Bener nggak katanya mau ada bantuan modal buat pelaku usaha kecil?',219,'netral','pertanyaan',0,'2026-06-03'],
+        ['tiktok','santoso_budi','Pedagang pasar pada protes, harga sewa kios naik gila-gilaan, mohon ditindak!',196,'negatif','kritik',1,'2026-05-28'],
+        ['youtube','dewi_anggraini','Ekspor pertanian katanya naik, semoga harga di tingkat petani ikut membaik',120,'positif','pujian',0,'2026-05-29'],
+        ['youtube','irfan.maulana','Perbanyak insentif buat industri padat karya biar serap banyak tenaga kerja',193,'netral','saran',0,'2026-06-02'],
+        ['instagram','siti_nurhaliza','Subsidi dicabut sepihak, kasihan masyarakat menengah ke bawah',194,'negatif','kritik',0,'2026-05-24'],
+        ['youtube','yudi_pratama','Data pertumbuhan ekonomi yang dipakai ini sumbernya dari mana ya?',57,'netral','pertanyaan',0,'2026-05-27'],
+        ['tiktok','anita.r','Investasi katanya masuk banyak, tapi tenaga kerja lokal nggak kebagian',31,'negatif','kritik',0,'2026-05-21'],
+        ['youtube','bambang_w','Setiap kebijakan ekonomi pasti ada plus minusnya, kita lihat realisasinya dulu',189,'netral','lainnya',0,'2026-05-28'],
+        ['instagram','cahyono88','Cicilan KUR sekarang lebih ringan, terima kasih sangat membantu usaha tani saya',17,'positif','pujian',0,'2026-05-30'],
+        ['tiktok','mira.santi','Tarif listrik naik diam-diam, tagihan bulan ini bengkak padahal pemakaian sama',200,'negatif','kritik',0,'2026-05-26'],
+        ['instagram','gilang_ramadhan','Harga cabai dan telur tembus rekor, warung makan kecil makin susah bertahan',295,'negatif','kritik',1,'2026-05-27'],
+        ['youtube','novita_sari','Pelatihan vokasi gratis kemarin bagus, langsung dapat sertifikat dan tawaran kerja',63,'positif','pujian',0,'2026-05-24'],
+        ['youtube','arif_budiman','Kira-kira inflasi tahun depan bakal naik atau turun ya menurut ahli?',274,'netral','pertanyaan',0,'2026-05-31'],
+        ['tiktok','linda.k','Stok pupuk subsidi langka lagi menjelang musim tanam, petani dibikin pusing',83,'negatif','kritik',0,'2026-06-01'],
+        ['instagram','teguh_santoso','Bagusnya bantuan langsung tunai dibarengi pendampingan usaha biar nggak habis konsumtif',303,'netral','saran',0,'2026-05-21'],
+        ['instagram','ratna_dewi','Pasar murah keliling sangat membantu warga di tengah harga yang lagi tinggi',74,'positif','pujian',0,'2026-05-24'],
+        ['youtube','eko_prasetyo','Pengangguran anak muda makin banyak, lulusan baru susah dapat kerja layak',15,'negatif','kritik',0,'2026-05-26'],
+        ['youtube','wahyu_n','Data BPS terbaru soal kemiskinan sudah dirilis belum ya?',44,'netral','pertanyaan',0,'2026-05-25'],
+        ['tiktok','indah.permata','Bunga pinjaman online makin mencekik, banyak warga terjerat utang',162,'negatif','kritik',1,'2026-06-02'],
+        ['youtube','hari_setiawan','Surplus neraca dagang beberapa bulan ini kabar baik buat ekonomi kita',308,'positif','pujian',0,'2026-05-22'],
+        ['instagram','dina_amelia','Tolong dipermudah izin usaha mikro, masih ribet dan makan biaya banyak',59,'netral','saran',0,'2026-05-28'],
+    ];
+
+    const ACTORS = {
+        instagram: 'apify/instagram-comment-scraper',
+        tiktok:    'clockworks/tiktok-comments-scraper',
+        youtube:   'streamers/youtube-comments-scraper',
+    };
+    const CAT_LABEL = { kritik:'Kritik', pujian:'Pujian', pertanyaan:'Pertanyaan', saran:'Saran', lainnya:'Lainnya' };
+    const STATUS_LABEL = { antri:'Antri', proses:'Mengambil data', analisa:'Analisa AI', selesai:'Selesai', gagal:'Gagal' };
+    const STORE_KEY = 'sentimen_app_v1';
+
+    // ===================== STATE / PERSISTENCE =====================
+    function seedState() {
+        return {
+            comments: SEED_COMMENTS.map((r, i) => ({
+                id: i + 1, scrape_job_id: null, platform: r[0], username: r[1], text: r[2],
+                like: r[3], comment_url: null, sentiment: r[4], category: r[5],
+                urgent: !!r[6], resolved: false, reply: null, posted: r[7]
+            })),
+            jobs: [],
+            recommendations: [],
+            settings: { apify: '', gemini: '', model: 'gemini-2.5-flash', max: 100 }
+        };
+    }
+    let state;
+    function load() {
+        try { state = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { state = null; }
+        if (!state || !Array.isArray(state.comments)) state = seedState();
+        if (!state.settings) state.settings = seedState().settings;
+    }
+    function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+    const nextId = arr => arr.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;
+
+    // ===================== HELPERS =====================
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const limit = (s, n) => { s = String(s || ''); return s.length > n ? esc(s.slice(0, n)) + '...' : esc(s); };
+    function alertMsg(type, msg) {
+        $('alertBox').innerHTML = `<div class="alert alert-${type} alert-dismissible fade show">${esc(msg)}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+    }
+    function sentimentBadge(s) {
+        const map = { positif:['badge-pos','Positif'], negatif:['badge-neg','Negatif'], netral:['badge-net','Netral'] };
+        const [cls, lbl] = map[s] || ['badge-net', s || '-'];
+        return `<span class="badge ${cls}">${lbl}</span>`;
+    }
+    function timeAgo(iso) {
+        if (!iso) return '-';
+        const d = new Date(iso), diff = (Date.now() - d.getTime()) / 1000;
+        if (diff < 60) return 'baru saja';
+        if (diff < 3600) return Math.floor(diff/60) + ' menit lalu';
+        if (diff < 86400) return Math.floor(diff/3600) + ' jam lalu';
+        return Math.floor(diff/86400) + ' hari lalu';
+    }
+
+    // ===================== DASHBOARD =====================
+    let pieChart, barChart;
+    function renderDashboard() {
+        const cs = state.comments, total = cs.length;
+        const sent = { positif:0, negatif:0, netral:0 }, cats = {};
+        let urgent = 0;
+        cs.forEach(c => {
+            sent[c.sentiment] = (sent[c.sentiment] || 0) + 1;
+            cats[c.category] = (cats[c.category] || 0) + 1;
+            if (c.urgent && !c.resolved) urgent++;
+        });
+        const pct = n => total ? Math.round(n/total*100) : 0;
+        $('statTotal').textContent = total.toLocaleString('id-ID');
+        $('statPos').textContent = sent.positif; $('statNeg').textContent = sent.negatif;
+        $('statPosPct').textContent = pct(sent.positif) + '%';
+        $('statNegPct').textContent = pct(sent.negatif) + '%';
+        $('statUrgent').textContent = urgent;
+
+        const recent = [...cs].sort((a, b) => b.id - a.id).slice(0, 8);
+        $('recentBody').innerHTML = recent.length ? recent.map(c => `
+            <tr><td class="text-nowrap">@${esc(c.username)}</td><td>${limit(c.text, 90)}</td>
+            <td>${sentimentBadge(c.sentiment)}</td><td class="text-capitalize">${esc(c.category)}</td></tr>`).join('')
+            : `<tr><td colspan="4" class="text-center text-muted py-4">Belum ada komentar.</td></tr>`;
+
+        if (pieChart) pieChart.destroy();
+        if (barChart) barChart.destroy();
+        pieChart = new Chart($('pieSentimen'), {
+            type: 'pie',
+            data: { labels:['Positif','Negatif','Netral'], datasets:[{ data:[sent.positif, sent.negatif, sent.netral],
+                backgroundColor:['#27ae60','#e74c3c','#95a5a6'], borderWidth:1 }] },
+            options: { plugins:{ legend:{ position:'bottom' } } }
+        });
+        const catKeys = Object.keys(cats);
+        barChart = new Chart($('barKategori'), {
+            type: 'bar',
+            data: { labels: catKeys.map(k => CAT_LABEL[k] || k), datasets:[{ label:'Jumlah Komentar',
+                data: catKeys.map(k => cats[k]), backgroundColor:'#2563eb', borderRadius:4 }] },
+            options: { plugins:{ legend:{ display:false } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } }
+        });
+    }
+
+    // ===================== KOMENTAR =====================
+    function renderComments() {
+        const q = $('searchInput').value.toLowerCase().trim();
+        const fs = $('filterSentiment').value, fc = $('filterCategory').value, fst = $('filterStatus').value;
+        const rows = state.comments.filter(c =>
+            (!fs || c.sentiment === fs) && (!fc || c.category === fc) &&
+            (!fst || (fst === 'selesai' ? c.resolved : !c.resolved)) &&
+            (!q || (c.text||'').toLowerCase().includes(q) || (c.username||'').toLowerCase().includes(q))
+        ).sort((a, b) => b.id - a.id);
+        $('commentsBody').innerHTML = rows.length ? rows.map(c => `
+            <tr class="${c.urgent && !c.resolved ? 'table-warning' : ''}">
+                <td class="text-nowrap">@${esc(c.username)}<div class="small text-muted text-capitalize">${esc(c.platform)}</div></td>
+                <td style="max-width:360px;">${esc(c.text)}
+                    ${c.urgent ? '<span class="badge bg-danger ms-1"><i class="bi bi-exclamation-triangle"></i> Mendesak</span>' : ''}
+                    ${c.reply ? `<div class="small text-success mt-1"><i class="bi bi-reply"></i> ${esc(c.reply)}</div>` : ''}</td>
+                <td>${sentimentBadge(c.sentiment)}</td>
+                <td class="text-capitalize">${esc(c.category)}</td>
+                <td>${c.resolved ? '<span class="badge bg-success">Selesai</span>' : '<span class="badge bg-light text-dark border">Belum</span>'}</td>
+                <td class="text-end text-nowrap">
+                    <button class="btn btn-sm btn-outline-primary btn-balas" data-id="${c.id}" data-user="${esc(c.username)}"><i class="bi bi-reply"></i></button>
+                    <button class="btn btn-sm ${c.resolved ? 'btn-secondary' : 'btn-outline-success'} btn-resolve" data-id="${c.id}" title="Tandai selesai"><i class="bi bi-check2"></i></button>
+                </td></tr>`).join('')
+            : `<tr><td colspan="6" class="text-center text-muted py-4">Tidak ada komentar yang cocok.</td></tr>`;
+        $('commentsCount').textContent = `Menampilkan ${rows.length} dari ${state.comments.length} komentar.`;
+
+        document.querySelectorAll('.btn-resolve').forEach(b => b.onclick = () => {
+            const c = state.comments.find(x => x.id == b.dataset.id);
+            c.resolved = !c.resolved; save(); renderComments(); renderDashboard();
+        });
+        const modal = new bootstrap.Modal($('modalBalas'));
+        document.querySelectorAll('.btn-balas').forEach(b => b.onclick = () => {
+            $('balasUser').textContent = '@' + b.dataset.user;
+            $('balasText').value = state.comments.find(x => x.id == b.dataset.id).reply || '';
+            $('kirimBalas').dataset.id = b.dataset.id;
+            modal.show();
+        });
+    }
+    function setupCommentControls() {
+        ['searchInput','filterSentiment','filterCategory','filterStatus'].forEach(id => $(id).addEventListener('input', renderComments));
+        $('resetFilter').onclick = () => { $('searchInput').value=''; $('filterSentiment').value=''; $('filterCategory').value=''; $('filterStatus').value=''; renderComments(); };
+        $('kirimBalas').onclick = () => {
+            const c = state.comments.find(x => x.id == $('kirimBalas').dataset.id);
+            c.reply = $('balasText').value.trim() || null; save();
+            bootstrap.Modal.getInstance($('modalBalas')).hide(); renderComments();
+        };
+    }
+
+    // ===================== TARIK DATA (Apify + Gemini, client-side) =====================
+    function detectPlatform(url) {
+        url = url.toLowerCase();
+        if (url.includes('instagram.com')) return 'instagram';
+        if (url.includes('tiktok.com')) return 'tiktok';
+        if (url.includes('youtube.com') || url.includes('youtu.be')) return 'youtube';
+        return null;
+    }
+    function buildInput(platform, url, max) {
+        if (platform === 'instagram') return { directUrls:[url], resultsLimit:max };
+        if (platform === 'tiktok')   return { postURLs:[url], commentsPerPost:max, maxComments:max };
+        if (platform === 'youtube')  return { startUrls:[{ url }], maxComments:max };
+        return { directUrls:[url] };
+    }
+    function normalizeItems(items) {
+        const rows = [];
+        for (const it of items) {
+            if (!it || typeof it !== 'object') continue;
+            const text = it.text ?? it.comment ?? it.commentText ?? it.message;
+            if (!text || !String(text).trim()) continue;
+            rows.push({
+                username: it.ownerUsername ?? it.username ?? it.author ?? it.uniqueId ?? 'anonim',
+                text: String(text).trim(),
+                like: parseInt(it.likesCount ?? it.likeCount ?? it.diggCount ?? it.voteCount ?? 0) || 0,
+                comment_url: it.url ?? it.commentUrl ?? null,
+                posted: it.timestamp ?? it.createTimeISO ?? it.publishedAt ?? null,
+            });
+        }
+        return rows;
+    }
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function geminiGenerate(prompt, asJson) {
+        const s = state.settings;
+        if (!s.gemini) throw new Error('Gemini API key belum diisi di Pengaturan.');
+        const payload = { contents:[{ parts:[{ text: prompt }] }], generationConfig:{ temperature: asJson ? 0.1 : 0.5 } };
+        if (asJson) payload.generationConfig.responseMimeType = 'application/json';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${s.model || 'gemini-2.5-flash'}:generateContent`;
+        const res = await fetch(url, { method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key': s.gemini }, body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error('Gemini error: ' + (await res.text()));
+        const data = await res.json();
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    }
+    async function analyzeBatch(texts) {
+        if (!texts.length) return [];
+        let daftar = '';
+        texts.forEach((t, i) => { daftar += (i+1) + '. ' + String(t).replace(/[\r\n]/g, ' ') + '\n'; });
+        const prompt =
+`Kamu seorang analis sentimen komentar media sosial berbahasa Indonesia seputar isu ekonomi nasional.
+Untuk tiap komentar di bawah ini tentukan:
+- sentiment: salah satu dari "positif", "negatif", atau "netral"
+- category: salah satu dari "kritik", "pujian", "pertanyaan", "saran", atau "lainnya"
+- urgent: true bila komentar berupa kritik keras atau keluhan mendesak yang perlu segera direspon, selain itu false
+
+Balas HANYA berupa JSON array, urut sesuai nomor komentar, tanpa penjelasan tambahan.
+Contoh: [{"no":1,"sentiment":"negatif","category":"kritik","urgent":true}]
+
+Komentar:
+${daftar}`;
+        let parsed;
+        try { parsed = JSON.parse(await geminiGenerate(prompt, true)); } catch (e) { parsed = null; }
+        const pick = (v, allowed, def) => { v = String(v||'').toLowerCase().trim(); return allowed.includes(v) ? v : def; };
+        if (!Array.isArray(parsed)) return texts.map(() => ({ sentiment:'netral', category:'lainnya', urgent:false }));
+        return texts.map((t, i) => {
+            const r = parsed[i] || {};
+            return {
+                sentiment: pick(r.sentiment, ['positif','negatif','netral'], 'netral'),
+                category: pick(r.category, ['kritik','pujian','pertanyaan','saran','lainnya'], 'lainnya'),
+                urgent: r.urgent === true || String(r.urgent).toLowerCase() === 'true',
+            };
+        });
+    }
+
+    function showProses(platform) {
+        $('prosesWrap').style.display = '';
+        $('prosesPlatform').textContent = platform;
+        $('spinner').classList.remove('d-none'); $('ikonSelesai').classList.add('d-none'); $('ikonGagal').classList.add('d-none');
+        $('aksiSelesai').classList.add('d-none');
+        $('bar').className = 'progress-bar progress-bar-striped progress-bar-animated'; $('bar').style.width = '25%';
+        $('judulStatus').textContent = 'Menarik data dari Apify...';
+        $('ketStatus').textContent = 'Proses ini biasanya 1-2 menit. Mohon tunggu.';
+        stepReset();
+        $('prosesWrap').scrollIntoView({ behavior:'smooth' });
+    }
+    const ok = '<i class="bi bi-check-circle-fill text-success me-2"></i>';
+    const run = '<i class="bi bi-arrow-repeat text-primary me-2"></i>';
+    function stepReset() {
+        $('langkah1').innerHTML = run + ' Permintaan dikirim ke Apify';
+        $('langkah2').innerHTML = '<i class="bi bi-circle me-2"></i> Mengambil komentar dari postingan'; $('langkah2').className='mb-2 text-muted';
+        $('langkah3').innerHTML = '<i class="bi bi-circle me-2"></i> Analisa sentimen dengan AI'; $('langkah3').className='mb-2 text-muted';
+        $('langkah4').innerHTML = '<i class="bi bi-circle me-2"></i> Selesai'; $('langkah4').className='mb-2 text-muted';
+    }
+    function stepFetching() {
+        $('langkah1').innerHTML = ok + ' Permintaan dikirim ke Apify';
+        $('langkah2').innerHTML = run + ' Mengambil komentar dari postingan'; $('langkah2').className='mb-2';
+        $('bar').style.width = '50%';
+    }
+    function stepAnalyze() {
+        $('judulStatus').textContent = 'Menganalisa sentimen dengan AI...';
+        $('langkah2').innerHTML = ok + ' Mengambil komentar dari postingan';
+        $('langkah3').innerHTML = run + ' Analisa sentimen dengan AI'; $('langkah3').className='mb-2';
+        $('bar').style.width = '75%';
+    }
+    function stepDone(total) {
+        $('spinner').classList.add('d-none'); $('ikonSelesai').classList.remove('d-none');
+        $('judulStatus').textContent = 'Penarikan selesai';
+        $('ketStatus').textContent = total + ' komentar berhasil ditarik dan dianalisa.';
+        $('bar').style.width = '100%'; $('bar').classList.remove('progress-bar-animated');
+        $('langkah3').innerHTML = ok + ' Analisa sentimen dengan AI';
+        $('langkah4').innerHTML = ok + ' Selesai';
+        $('aksiSelesai').classList.remove('d-none');
+    }
+    function stepFail(msg) {
+        $('spinner').classList.add('d-none'); $('ikonGagal').classList.remove('d-none');
+        $('judulStatus').textContent = 'Penarikan gagal';
+        $('ketStatus').textContent = msg || 'Terjadi kesalahan saat menarik data.';
+        $('bar').classList.add('bg-danger'); $('bar').classList.remove('progress-bar-animated');
+    }
+
+    async function runScrape(url) {
+        const s = state.settings;
+        const platform = detectPlatform(url);
+        const job = { id: nextId(state.jobs), platform: platform || '-', source_url: url, status:'proses',
+            total_comments:0, error_message:null, created_at: new Date().toISOString() };
+        state.jobs.unshift(job); save(); renderJobs();
+
+        if (!platform) { job.status='gagal'; job.error_message='URL harus dari Instagram, TikTok, atau YouTube.'; save(); renderJobs(); alertMsg('danger', job.error_message); return; }
+        if (!s.apify) { job.status='gagal'; job.error_message='Apify token belum diisi di Pengaturan.'; save(); renderJobs(); alertMsg('danger', job.error_message); return; }
+
+        showProses(platform);
+        try {
+            // 1. Start run
+            const actorPath = ACTORS[platform].replace('/', '~');
+            const startRes = await fetch(`https://api.apify.com/v2/acts/${actorPath}/runs?token=${encodeURIComponent(s.apify)}`,
+                { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(buildInput(platform, url, s.max || 100)) });
+            if (!startRes.ok) throw new Error('Apify menolak permintaan: ' + (await startRes.text()));
+            const runData = (await startRes.json()).data;
+            job.apify_run_id = runData.id; job.apify_dataset_id = runData.defaultDatasetId; save();
+
+            // 2. Poll status
+            stepFetching();
+            let datasetId = runData.defaultDatasetId, finalState = 'RUNNING';
+            for (let i = 0; i < 120; i++) {
+                await sleep(3000);
+                const r = await fetch(`https://api.apify.com/v2/actor-runs/${runData.id}?token=${encodeURIComponent(s.apify)}`);
+                if (!r.ok) continue;
+                const rd = (await r.json()).data;
+                finalState = rd.status; datasetId = rd.defaultDatasetId || datasetId;
+                if (finalState === 'SUCCEEDED') break;
+                if (['FAILED','ABORTED','TIMED-OUT'].includes(finalState)) throw new Error('Proses Apify ' + finalState);
+            }
+            if (finalState !== 'SUCCEEDED') throw new Error('Proses Apify timeout.');
+
+            // 3. Ambil dataset
+            job.status = 'analisa'; save(); renderJobs();
+            const dsRes = await fetch(`https://api.apify.com/v2/datasets/${datasetId}/items?token=${encodeURIComponent(s.apify)}&clean=true&limit=${s.max || 100}`);
+            if (!dsRes.ok) throw new Error('Gagal ambil dataset Apify: ' + (await dsRes.text()));
+            const rows = normalizeItems(await dsRes.json());
+            if (!rows.length) throw new Error('Tidak ada komentar ditemukan pada postingan ini.');
+
+            // 4. Analisa Gemini per 20
+            stepAnalyze();
+            for (let i = 0; i < rows.length; i += 20) {
+                const chunk = rows.slice(i, i + 20);
+                const analysis = await analyzeBatch(chunk.map(r => r.text));
+                chunk.forEach((row, j) => {
+                    const a = analysis[j] || { sentiment:'netral', category:'lainnya', urgent:false };
+                    state.comments.push({
+                        id: nextId(state.comments), scrape_job_id: job.id, platform, username: row.username,
+                        text: row.text, like: row.like, comment_url: row.comment_url,
+                        sentiment: a.sentiment, category: a.category, urgent: a.urgent,
+                        resolved: false, reply: null, posted: row.posted || new Date().toISOString()
+                    });
+                });
+                save();
+            }
+            job.status = 'selesai'; job.total_comments = rows.length; save();
+            renderJobs(); renderComments(); renderDashboard(); renderReco();
+            stepDone(rows.length);
+        } catch (e) {
+            job.status = 'gagal'; job.error_message = e.message; save(); renderJobs();
+            stepFail(e.message);
+        }
+    }
+    function renderJobs() {
+        const badge = { selesai:'bg-success', gagal:'bg-danger', proses:'bg-info text-dark', analisa:'bg-warning text-dark' };
+        $('jobsBody').innerHTML = state.jobs.length ? state.jobs.slice(0, 10).map(j => `
+            <tr><td class="text-capitalize">${esc(j.platform)}</td>
+            <td style="max-width:220px;"><a href="${esc(j.source_url)}" target="_blank" class="text-truncate d-inline-block" style="max-width:220px;">${esc(j.source_url)}</a></td>
+            <td><span class="badge ${badge[j.status] || 'bg-secondary'}">${STATUS_LABEL[j.status] || j.status}</span></td>
+            <td class="text-end">${j.total_comments}</td>
+            <td class="text-nowrap small text-muted">${timeAgo(j.created_at)}</td></tr>`).join('')
+            : `<tr><td colspan="5" class="text-center text-muted py-4">Belum ada riwayat penarikan.</td></tr>`;
+    }
+
+    // ===================== REKOMENDASI =====================
+    function negativeComments() {
+        return state.comments.filter(c => c.sentiment === 'negatif' || c.category === 'kritik');
+    }
+    function renderReco() {
+        const negs = negativeComments();
+        $('recoNegCount').textContent = negs.length;
+        $('recoBtn').disabled = negs.length < 1;
+        const list = [...state.recommendations].sort((a, b) => b.generated_at.localeCompare(a.generated_at));
+        const latest = list[0];
+        $('recoLatest').innerHTML = latest ? `
+            <div class="border rounded p-3 bg-light">
+                <div class="d-flex justify-content-between align-items-center mb-2"><strong>${esc(latest.title)}</strong>
+                    <span class="badge bg-secondary">${timeAgo(latest.generated_at)}</span></div>
+                <div class="small text-muted mb-3">Dianalisa dari ${latest.negative_count} komentar negatif/kritik (total ${latest.comment_total} komentar).</div>
+                <div style="white-space:pre-line;line-height:1.7;">${esc(latest.body)}</div>
+            </div>`
+            : `<div class="text-center text-muted py-5"><i class="bi bi-lightbulb" style="font-size:2.5rem;opacity:.4;"></i>
+                <p class="mt-2 mb-0">Belum ada laporan rekomendasi. Klik tombol di samping untuk membuatnya.</p></div>`;
+        if (list.length > 1) {
+            $('recoHistoryCard').style.display = '';
+            $('recoHistory').innerHTML = list.map(h => `<li class="list-group-item px-0">
+                <div class="small fw-semibold">${esc(h.title)}</div>
+                <div class="small text-muted">${new Date(h.generated_at).toLocaleString('id-ID')} &middot; ${h.negative_count} komentar</div></li>`).join('');
+        } else { $('recoHistoryCard').style.display = 'none'; }
+    }
+    async function generateReco() {
+        const negs = negativeComments().sort((a, b) => b.id - a.id).slice(0, 120).map(c => c.text);
+        if (!negs.length) { alertMsg('warning', 'Belum ada komentar negatif/kritik untuk dianalisa.'); return; }
+        const btn = $('recoBtn'), html = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Membuat...';
+        try {
+            const sample = negs.slice(0, 60).map(t => '- ' + t.replace(/[\r\n]/g, ' ')).join('\n');
+            const prompt =
+`Berikut ${negs.length} komentar bernada negatif/kritik dari publik mengenai isu ekonomi nasional.
+Buatkan laporan rekomendasi singkat untuk pengambil keputusan dalam bahasa Indonesia yang rapi, isinya:
+1. Ringkasan keluhan utama (2-3 kalimat).
+2. Masalah yang paling sering muncul (poin-poin).
+3. Rekomendasi tindakan yang konkret (poin-poin).
+
+Tulis dengan gaya analis manusia, hindari penggunaan tanda bintang markdown yang berlebihan.
+
+Cuplikan komentar:
+${sample}`;
+            const body = (await geminiGenerate(prompt, false)).trim();
+            const now = new Date();
+            state.recommendations.push({
+                id: nextId(state.recommendations),
+                title: 'Laporan Rekomendasi ' + now.toLocaleString('id-ID', { day:'2-digit', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit' }),
+                body, negative_count: negs.length, comment_total: state.comments.length, generated_at: now.toISOString()
+            });
+            save(); renderReco(); alertMsg('success', 'Laporan rekomendasi baru berhasil dibuat.');
+        } catch (e) { alertMsg('danger', 'Gagal membuat rekomendasi: ' + e.message); }
+        finally { btn.innerHTML = html; renderReco(); }
+    }
+
+    // ===================== PENGATURAN =====================
+    function loadSettingsForm() {
+        $('setApify').value = state.settings.apify || '';
+        $('setGemini').value = state.settings.gemini || '';
+        $('setModel').value = state.settings.model || 'gemini-2.5-flash';
+        $('setMax').value = state.settings.max || 100;
+    }
+
+    // ===================== NAV =====================
+    const TITLES = { dashboard:'Dashboard', scrape:'Tarik Data', comments:'Daftar Komentar', reco:'Rekomendasi AI', settings:'Pengaturan' };
+    function goto(page) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        $('page-' + page).classList.add('active');
+        document.querySelectorAll('.sidebar .nav-link').forEach(l => l.classList.toggle('active', l.dataset.nav === page));
+        $('pageTitle').textContent = TITLES[page] || 'Dashboard';
+        window.scrollTo(0, 0);
+    }
+
+    // ===================== INIT =====================
+    load();
+    renderDashboard(); renderJobs(); renderComments(); renderReco(); loadSettingsForm(); setupCommentControls();
+
+    document.querySelectorAll('[data-nav]').forEach(el => el.addEventListener('click', () => goto(el.dataset.nav)));
+    $('todayDate').textContent = new Date().toLocaleDateString('id-ID', { weekday:'long', day:'2-digit', month:'long', year:'numeric' });
+
+    $('scrapeForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const url = $('sourceUrl').value.trim();
+        if (url) runScrape(url);
+    });
+    $('recoBtn').addEventListener('click', generateReco);
+    $('settingsForm').addEventListener('submit', e => {
+        e.preventDefault();
+        state.settings = {
+            apify: $('setApify').value.trim(), gemini: $('setGemini').value.trim(),
+            model: $('setModel').value.trim() || 'gemini-2.5-flash',
+            max: parseInt($('setMax').value) || 100
+        };
+        save(); alertMsg('success', 'Pengaturan tersimpan.');
+    });
+    $('exportBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type:'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = 'sentimen-data.json'; a.click();
+    });
+    $('resetDataBtn').addEventListener('click', () => {
+        if (!confirm('Reset semua data komentar/riwayat/laporan ke data awal? Pengaturan API tetap.')) return;
+        const keep = state.settings;
+        state = seedState(); state.settings = keep; save();
+        renderDashboard(); renderJobs(); renderComments(); renderReco();
+        alertMsg('success', 'Data dikembalikan ke awal.');
+    });
+    </script>
+</body>
+</html>
